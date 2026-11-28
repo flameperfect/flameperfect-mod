@@ -23,6 +23,7 @@
 //    "end-screen-color":     [r,g,b]         tint of the end-screen panel
 //    "pause-color":          [r,g,b]         tint of the pause-menu panel
 //    "pause-hide-background": true           no dark panel behind the pause menu
+//    "pause-opacity":        0..255          how solid the pause-menu panel is (GD's is see-through)
 //    "ui-brown-to":          [r,g,b]         GD's brown list outlines / text boxes become this colour
 //    "loading-sound-day" / "loading-sound-night": "a.ogg"   looping sounds that crossfade with loading progress
 //                            (or just put ambience/day.ogg + ambience/night.ogg in the pack)
@@ -1454,6 +1455,12 @@ class $modify(FPPauseLayer, PauseLayer) {
         Ref<PauseLayer> self = this;
         Loader::get()->queueInMainThread([self]() {
             fpTint(self.data(), "background", "pause-color");
+            if (auto pj = fpPack()) {
+                if (pj->contains("pause-opacity")) {
+                    auto op = (GLubyte)std::clamp<int64_t>((*pj)["pause-opacity"].asInt().unwrapOr(255), 0, 255);
+                    if (auto bg = typeinfo_cast<CCRGBAProtocol*>(self->getChildByIDRecursive("background"))) bg->setOpacity(op);
+                }
+            }
             if (auto pj = fpPack()) {
                 if (fpBool(*pj, "pause-hide-background")) {
                     if (auto bg = self->getChildByID("background")) bg->setVisible(false);

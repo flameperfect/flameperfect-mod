@@ -1,3 +1,6 @@
+# v1.4.1
+- Packs can make the pause-menu panel solid (pause-opacity).
+
 # v1.4.0
 - Works on Geometry Dash 2.2091 and Geode v6.
 
