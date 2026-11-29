@@ -26,6 +26,8 @@
 //    "end-screen-color":     [r,g,b]         tint of the end-screen panel
 //    "death-sound":          "x.ogg"         replaces GD's death sound (setting: Pack death sound)
 //    "click-sound":          "x.ogg"         played when any button is pressed (setting: Button click sound)
+//    "logo-click":           {"area":[x0,y0,x1,y1],"sound":"x.ogg","burst":{...}}   clicking that part of the main-menu
+//                                            logo (fractions of it, 0,0 = bottom left) plays a sound + note burst
 //    "death-burst":          {"sprites":["a.png",..],"colors":[[r,g,b],..],"count":14}   pictures that burst out where you die
 //    "end-screen-burst":     same format      a shower of pictures when the level complete screen opens
 //    "beat":                 {"bpm":125,"offset":0.27,"nodes":{"main-title":0.025,"profile-button":0.08}}
@@ -288,6 +290,24 @@ class $modify(FPPlayerObject, PlayerObject) {
         CCNode* parent = this->getParent(); CCPoint at = this->getPosition();
         while (parent && typeinfo_cast<CCSpriteBatchNode*>(parent)) { at = parent->convertToWorldSpace(at); parent = parent->getParent(); if (parent) at = parent->convertToNodeSpace(at); }
         if (parent) fpBurst(parent, at, (*pj)["death-burst"], false);
+    }
+};
+
+
+// easter egg: clicking part of the main-menu logo plays a sound and a burst of pictures
+class FPLogoClick : public CCNode {
+public:
+    matjson::Value m_cfg;
+    void onClick(CCObject* sender) {
+        auto btn = static_cast<CCNode*>(sender);
+        auto snd = fpStr(m_cfg, "sound");
+        if (!snd.empty()) { auto full = fpFullPath(snd); if (auto fm = FMODAudioEngine::get(); fm && !full.empty()) fm->playEffect(full, 1.f, 1.f, fpPackVolume()); }
+        if (m_cfg.contains("burst")) {
+            auto scene = CCDirector::get()->getRunningScene();
+            if (scene) fpBurst(scene, btn->convertToWorldSpace(btn->getContentSize() / 2), m_cfg["burst"], false);
+        }
+        btn->stopAllActions(); btn->setScale(1.f);
+        btn->runAction(CCSequence::create(CCScaleTo::create(0.06f, 1.15f), CCEaseBackOut::create(CCScaleTo::create(0.25f, 1.f)), nullptr));
     }
 };
 
@@ -1049,7 +1069,7 @@ public:
         if (!m_soundPath.empty() && fm->m_system && fm->m_sfxVolume > 0.f) {
             if (fm->m_system->createSound(m_soundPath.c_str(), FMOD_DEFAULT, nullptr, &m_sound) == FMOD_OK && m_sound) {
                 if (fm->m_system->playSound(m_sound, nullptr, false, &m_channel) == FMOD_OK && m_channel) {
-                    m_channel->setVolume(fm->m_sfxVolume);
+                    m_channel->setVolume(fm->m_sfxVolume * fpPackVolume());
                 } else {
                     m_channel = nullptr;
                 }
@@ -1174,6 +1194,24 @@ class $modify(FPMenuLayer, MenuLayer) {
         cleanButton("GJ_dailyRewardBtn_001.png", "fp_daily_clean.png");
 
         // background: a video (in time with the menu music) ...
+        if (j.contains("logo-click")) {
+            if (auto title = this->getChildByIDRecursive("main-title"); title && title->getParent()) {
+                auto cfg = j["logo-click"]; float a[4] = { 0.f, 0.f, 1.f, 1.f };
+                if (cfg.contains("area")) { int i = 0; for (auto& v : cfg["area"]) if (i < 4) a[i++] = (float)v.asDouble().unwrapOr(0); }
+                auto sz = title->getContentSize();
+                auto box = CCNode::create(); box->setContentSize(CCSize(sz.width * (a[2] - a[0]), sz.height * (a[3] - a[1])));
+                auto holder = new FPLogoClick(); holder->init(); holder->autorelease(); holder->m_cfg = cfg;
+                auto btn = CCMenuItemSpriteExtra::create(box, holder, menu_selector(FPLogoClick::onClick));
+                btn->m_scaleMultiplier = 1.f;
+                btn->setID("logo-click"_spr);
+                auto menu = CCMenu::create(); menu->setPosition(0, 0); menu->setContentSize(sz); menu->ignoreAnchorPointForPosition(false);
+                menu->setAnchorPoint(title->getAnchorPoint()); menu->setPosition(title->getPosition()); menu->setScale(title->getScale());
+                menu->addChild(holder);
+                btn->setPosition(ccp(sz.width * (a[0] + a[2]) / 2, sz.height * (a[1] + a[3]) / 2));
+                menu->addChild(btn);
+                title->getParent()->addChild(menu, title->getZOrder() + 1);
+            }
+        }
         if (j.contains("beat") && Mod::get()->getSettingValue<bool>("menu-beat")) this->addChild(FPBeat::create(this, j["beat"]));
         // keep the pack music at the "Pack sound volume" setting while on the main menu (applies live)
         if (!fpMenuMusic(j).empty()) {
