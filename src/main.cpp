@@ -213,6 +213,24 @@ public:
 };
 
 
+
+// "Pack sound volume" setting: the pack's own menu music (incl. a menu video's song) and startup sound
+static float fpPackVolume() {
+    return (float)std::clamp(Mod::get()->getSettingValue<double>("pack-volume"), 0.0, 100.0) / 100.f;
+}
+static void fpApplyPackVolume() {
+    auto pj = fpPack();
+    if (!pj || fpMenuMusic(*pj).empty()) return;
+    auto fm = FMODAudioEngine::get();
+    if (!fm || !fm->m_backgroundMusicChannel) return;
+    int n = 0;
+    fm->m_backgroundMusicChannel->getNumChannels(&n);
+    float v = fpPackVolume();
+    for (int i = 0; i < n; i++) {
+        FMOD::Channel* ch = nullptr;
+        if (fm->m_backgroundMusicChannel->getChannel(i, &ch) == FMOD_OK && ch) ch->setVolume(v);
+    }
+}
 // ---------------------------------------------------------------------------
 // "menu-video": an MPEG-1 video behind the main menu. The menu music is the clock:
 // every frame the video is moved to wherever the song is, so sound and picture always match
@@ -639,6 +657,7 @@ class $modify(FPGameManager, GameManager) {
             if (!music.empty()) {
                 auto fm = FMODAudioEngine::get();
                 if (fm && !fm->isMusicPlaying(music, 0)) fm->playMusic(music, true, 1.0f, 0);
+                fpApplyPackVolume();
                 return;
             }
         }
@@ -953,7 +972,7 @@ static void fpStartIntro(matjson::Value const& j) {
             FMOD::Sound* sound = nullptr; FMOD::Channel* ch = nullptr;
             if (fm->m_system->createSound(snd.c_str(), FMOD_DEFAULT | FMOD_2D, nullptr, &sound) == FMOD_OK &&
                 fm->m_system->playSound(sound, nullptr, false, &ch) == FMOD_OK && ch) {
-                ch->setVolume(fm->m_sfxVolume);
+                ch->setVolume(fm->m_sfxVolume * fpPackVolume());
                 log::info("Flame Engine: startup sound playing");
             }
         }
@@ -1008,7 +1027,12 @@ class $modify(FPMenuLayer, MenuLayer) {
         cleanButton("GJ_dailyRewardBtn_001.png", "fp_daily_clean.png");
 
         // background: a video (in time with the menu music) ...
-        if (auto vid = fpStr(j, "menu-video"); !vid.empty() && m_menuGameLayer) {
+        // keep the pack music at the "Pack sound volume" setting while on the main menu (applies live)
+        if (!fpMenuMusic(j).empty()) {
+            this->runAction(CCRepeatForever::create(CCSequence::create(
+                CallFuncExt::create([]() { fpApplyPackVolume(); }), CCDelayTime::create(0.25f), nullptr)));
+        }
+        if (auto vid = fpStr(j, "menu-video"); !vid.empty() && m_menuGameLayer && Mod::get()->getSettingValue<bool>("menu-video")) {
             if (auto v = FPVideoBG::create(vid, fpMenuMusic(j))) {
                 auto mgl = m_menuGameLayer;
                 int z = 0;

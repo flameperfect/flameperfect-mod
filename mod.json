@@ -5,7 +5,7 @@
     },
     "id": "flameperfect.flameperfect",
     "name": "The Flame Engine",
-    "version": "v1.4.10",
+    "version": "v1.5.0",
     "developer": "Flameperfect",
     "description": "Brings my Flameperfect texture packs to life: startup intros, animated menus and loading screens, themed lists and popups.",
     "early-load": true,
@@ -28,6 +28,26 @@
             "default": true,
             "name": "Check for updates",
             "description": "When GD opens, check if there's a newer version of The Flame Engine and offer to update it."
+        },
+        "pack-volume": {
+            "type": "float",
+            "default": 100,
+            "min": 0,
+            "max": 100,
+            "name": "Pack sound volume",
+            "description": "How loud the pack's own sounds are (its menu music / video song and startup sound), on top of GD's music and SFX sliders.",
+            "control": {
+                "slider": true,
+                "arrows": false,
+                "input": true,
+                "slider-step": 1
+            }
+        },
+        "menu-video": {
+            "type": "bool",
+            "default": true,
+            "name": "Animated menu video",
+            "description": "Play the pack's video behind the main menu. Turn off to get the pack's plain background instead."
         }
     },
     "links": {
