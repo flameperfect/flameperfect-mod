@@ -1035,7 +1035,13 @@ class $modify(FPProfilePage, ProfilePage) {
 // brown search bars) without going through GD's list classes: recolour those by colour too.
 static void fpRebrownTree(CCNode* node, int depth = 0) {
     if (!node || depth > 8) return;
+    // each panel is recoloured once: our own colours are brown too, so a second pass would keep darkening them
+    bool done = node->getUserObject("fp-rebrowned"_spr) != nullptr;
+    if (done) { for (auto child : CCArrayExt<CCNode*>(node->getChildren())) fpRebrownTree(child, depth + 1); return; }
+    auto mark = [](CCNode* n) { n->setUserObject("fp-rebrowned"_spr, CCNode::create()); };
     if (auto lc = typeinfo_cast<CCLayerColor*>(node)) {
+        if (auto c0 = lc->getColor(); c0.r == 191 && c0.g == 114 && c0.b == 62 || c0.r == 161 && c0.g == 88 && c0.b == 44 ||
+            c0.r == 194 && c0.g == 114 && c0.b == 62 || fpIsBrown(c0)) mark(lc);
         auto c = lc->getColor();
         if (c.r == 191 && c.g == 114 && c.b == 62) { if (auto col = fpListColor("list-bg")) lc->setColor(*col); }
         else if (c.r == 161 && c.g == 88 && c.b == 44) { if (auto col = fpListColor("list-cell-odd")) lc->setColor(*col); }
@@ -1056,6 +1062,7 @@ static void fpRebrownTree(CCNode* node, int depth = 0) {
             if (auto spr = typeinfo_cast<CCSprite*>(node)) square = fpIsSquareTexture(spr->getTexture());
             else if (typeinfo_cast<CCScale9Sprite*>(node)) square = true;
             if (square && fpIsBrown(c)) {
+                mark(node);
                 auto lum = [](ccColor3B x) { return 0.30f * x.r + 0.59f * x.g + 0.11f * x.b; };
                 float k = std::clamp(lum(c) / lum({ 130, 64, 32 }), 0.2f, 1.0f);
                 auto ch = [&](GLubyte v) { return (GLubyte)std::clamp((int)(v * k + 0.5f), 0, 255); };
