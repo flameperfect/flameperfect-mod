@@ -235,7 +235,7 @@ public:
         if (w <= 0 || h <= 0) { plm_destroy(plm); return nullptr; }
         auto ret = new FPVideoBG();
         ret->m_plm = plm; ret->m_w = w; ret->m_h = h; ret->m_dur = plm_get_duration(plm); ret->m_music = music;
-        ret->m_rgba.assign((size_t)w * h * 4, 0);
+        ret->m_rgba.assign((size_t)w * h * 4, 255);   // pl_mpeg only writes r,g,b - alpha must start solid
         auto tex = new CCTexture2D();
         tex->initWithData(ret->m_rgba.data(), kCCTexture2DPixelFormat_RGBA8888, w, h, CCSize((float)w, (float)h));
         if (!ret->initWithTexture(tex)) { tex->release(); delete ret; return nullptr; }
