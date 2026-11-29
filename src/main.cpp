@@ -28,6 +28,8 @@
 //    "click-sound":          "x.ogg"         played when any button is pressed (setting: Button click sound)
 //    "logo-click":           {"area":[x0,y0,x1,y1],"sound":"x.ogg","burst":{...}}   clicking that part of the main-menu
 //                                            logo (fractions of it, 0,0 = bottom left) plays a sound + note burst
+//    "comment-frame":        "frame.png"     a smooth 9-slice frame drawn instead of GD's comment-list border pieces
+//    "comment-frame-inset":  16              its corner size in points (default 16)
 //    "death-burst":          {"sprites":["a.png",..],"colors":[[r,g,b],..],"count":14}   pictures that burst out where you die
 //    "end-screen-burst":     same format      a shower of pictures when the level complete screen opens
 //    "beat":                 {"bpm":125,"offset":0.27,"nodes":{"main-title":0.025,"profile-button":0.08}}
@@ -286,7 +288,7 @@ class $modify(FPPlayerObject, PlayerObject) {
     void playDeathEffect() {
         PlayerObject::playDeathEffect();
         auto pj = fpPack();
-        if (!pj || !pj->contains("death-burst") || !this->getParent()) return;
+        if (!pj || !pj->contains("death-burst") || !this->getParent() || !Mod::get()->getSettingValue<bool>("pack-death-burst")) return;
         CCNode* parent = this->getParent(); CCPoint at = this->getPosition();
         while (parent && typeinfo_cast<CCSpriteBatchNode*>(parent)) { at = parent->convertToWorldSpace(at); parent = parent->getParent(); if (parent) at = parent->convertToNodeSpace(at); }
         if (parent) fpBurst(parent, at, (*pj)["death-burst"], false);
@@ -723,6 +725,7 @@ static void fpUpdateFeatureFlags() {
     mod->setSavedValue<bool>("fp-has-video", has({ "menu-video" }));
     mod->setSavedValue<bool>("fp-has-beat", has({ "beat" }));
     mod->setSavedValue<bool>("fp-has-death-sound", has({ "death-sound" }));
+    mod->setSavedValue<bool>("fp-has-death-burst", has({ "death-burst" }));
     mod->setSavedValue<bool>("fp-has-click-sound", has({ "click-sound" }));
     mod->setSavedValue<bool>("fp-has-own-icons", pj && fpBool(*pj, "own-menu-icons"));
 }
@@ -1345,6 +1348,43 @@ class $modify(FPGJCommentListLayer, GJCommentListLayer) {
         auto c = this->getColor();
         if (c.r == 191 && c.g == 114 && c.b == 62) {
             if (auto col = fpListColor("comment-list-bg")) this->setColor(*col);
+        }
+        // a smooth rounded frame instead of GD's four border pieces
+        if (auto pj = fpPack()) {
+            auto file = fpStr(*pj, "comment-frame");
+            if (!file.empty() && !fpFullPath(file).empty()) {
+                CCRect box; bool any = false;
+                for (auto ch : CCArrayExt<CCNode*>(this->getChildren())) {
+                    auto spr = typeinfo_cast<CCSprite*>(ch);
+                    if (!spr) continue;
+                    if (!(isSpriteFrameName(spr, "GJ_commentTop_001.png") || isSpriteFrameName(spr, "GJ_commentSide_001.png") ||
+                          isSpriteFrameName(spr, "GJ_commentTop2_001.png") || isSpriteFrameName(spr, "GJ_commentSide2_001.png"))) continue;
+                    auto bb = spr->boundingBox();
+                    if (!any) { box = bb; any = true; }
+                    else {
+                        float x0 = std::min(box.getMinX(), bb.getMinX()), y0 = std::min(box.getMinY(), bb.getMinY());
+                        float x1 = std::max(box.getMaxX(), bb.getMaxX()), y1 = std::max(box.getMaxY(), bb.getMaxY());
+                        box = CCRect(x0, y0, x1 - x0, y1 - y0);
+                    }
+                    spr->setVisible(false);
+                }
+                if (any) {
+                    float in = 16.f;
+                    if (pj->contains("comment-frame-inset")) in = (float)(*pj)["comment-frame-inset"].asDouble().unwrapOr(16.0);
+                    auto tmp = CCSprite::create(file.c_str());
+                    if (tmp) {
+                        auto ts = tmp->getContentSize();
+                        auto frame = CCScale9Sprite::create(file.c_str(), CCRect(0, 0, ts.width, ts.height), CCRect(in, in, ts.width - 2 * in, ts.height - 2 * in));
+                        if (frame) {
+                            frame->setContentSize(box.size);
+                            frame->setAnchorPoint(ccp(0, 0));
+                            frame->setPosition(box.origin);
+                            frame->setID("comment-frame"_spr);
+                            this->addChild(frame, 10);
+                        }
+                    }
+                }
+            }
         }
         return true;
     }

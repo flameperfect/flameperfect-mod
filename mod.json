@@ -5,7 +5,7 @@
     },
     "id": "flameperfect.flameperfect",
     "name": "The Flame Engine",
-    "version": "v1.5.6",
+    "version": "v1.5.7",
     "developer": "Flameperfect",
     "description": "Brings my Flameperfect texture packs to life: startup intros, animated menus and loading screens, themed lists and popups.",
     "early-load": true,
@@ -69,6 +69,14 @@
             "description": "Use the pack's own death sound. Turn off for GD's normal one.",
             "enable-if": "saved:fp-has-death-sound",
             "enable-if-description": "Your current pack doesn't have its own death sound."
+        },
+        "pack-death-burst": {
+            "type": "bool",
+            "default": true,
+            "name": "Death particles",
+            "description": "The pack's pictures burst out where you die. Turn off for GD's normal death effect only.",
+            "enable-if": "saved:fp-has-death-burst",
+            "enable-if-description": "Your current pack doesn't have death particles."
         },
         "pack-click-sound": {
             "type": "bool",
