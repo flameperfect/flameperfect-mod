@@ -16,7 +16,7 @@
 //    "loading-color":        [r,g,b]         loading screen colour (when no image)
 //    "loading-messages":     ["...", ...]    custom loading screen messages
 //    "startup-intro":        "intro.webp"    animated webp played once over the main menu at launch
-//    "startup-sound":        "intro.mp3"     sound played with it
+//    "startup-sound":        "intro.mp3"     sound played with it (or on its own at launch if there is no intro)
 //    "level-complete-flyin": true            LEVEL COMPLETE! flies into the end-screen popup
 //    "chest-glow":           [r,g,b]         recolour the chest-opening glow + particles
 //    "end-screen-bubbles":   "bubble.png"    bubbles rise through the end screen when it opens
@@ -843,6 +843,17 @@ static void fpStartIntro(matjson::Value const& j) {
     auto intro = fpPackAsset(j, "startup-intro", { "intro/intro.webp" });
     if (intro.empty()) {
         if (!fpStr(j, "startup-intro").empty()) log::warn("Flame Engine: intro file not found: {}", fpStr(j, "startup-intro"));
+        // no animation, just a startup sound: play it once as the game opens
+        auto snd = fpPackAsset(j, "startup-sound", { "intro/intro.mp3", "intro/intro.ogg", "intro/intro.wav" });
+        auto fm = FMODAudioEngine::get();
+        if (!snd.empty() && fm && fm->m_system && fm->m_sfxVolume > 0.f && Mod::get()->getSettingValue<bool>("play-intro")) {
+            FMOD::Sound* sound = nullptr; FMOD::Channel* ch = nullptr;
+            if (fm->m_system->createSound(snd.c_str(), FMOD_DEFAULT | FMOD_2D, nullptr, &sound) == FMOD_OK &&
+                fm->m_system->playSound(sound, nullptr, false, &ch) == FMOD_OK && ch) {
+                ch->setVolume(fm->m_sfxVolume);
+                log::info("Flame Engine: startup sound playing");
+            }
+        }
         return;
     }
     if (!Mod::get()->getSettingValue<bool>("play-intro")) return;
