@@ -21,6 +21,8 @@
 //    "chest-glow":           [r,g,b]         recolour the chest-opening glow + particles
 //    "end-screen-bubbles":   "bubble.png"    bubbles rise through the end screen when it opens
 //    "end-screen-color":     [r,g,b]         tint of the end-screen panel
+//    "end-screen-image":     "pic.png"       a picture filling the end-screen panel, behind the text
+//    "end-screen-image-opacity": 0..255      how strong that picture is (default 170)
 //    "pause-color":          [r,g,b]         tint of the pause-menu panel
 //    "pause-hide-background": true           no dark panel behind the pause menu
 //    "pause-opacity":        0..255          how solid the pause-menu panel is (GD's is see-through)
@@ -1453,6 +1455,42 @@ static void fpBubbleStream(CCNode* root, std::string const& file, float minScale
     )));
 }
 
+// a picture filling the end-screen panel, clipped to it, behind the text and buttons
+static void fpEndImage(EndLevelLayer* self) {
+    auto pj = fpPack();
+    if (!pj) return;
+    auto file = fpStr(*pj, "end-screen-image");
+    if (file.empty() || fpFullPath(file).empty()) return;
+    CCNode* root = self->m_mainLayer ? (CCNode*)self->m_mainLayer : (CCNode*)self;
+    if (root->getChildByID("end-image"_spr)) return;
+    auto bg = root->getChildByID("background");
+    if (!bg) bg = self->getChildByIDRecursive("background");
+    if (!bg || !bg->getParent()) return;
+    auto pic = CCSprite::create(file.c_str());
+    if (!pic) return;
+    auto sz = bg->getScaledContentSize();
+    float inset = std::min(sz.width, sz.height) * 0.035f;
+    CCSize box = CCSize(sz.width - inset * 2.f, sz.height - inset * 2.f);
+    auto stencil = CCLayerColor::create(ccc4(255, 255, 255, 255), box.width, box.height);
+    auto clip = CCClippingNode::create(stencil);
+    clip->setID("end-image"_spr);
+    clip->setContentSize(box);
+    clip->setAnchorPoint(ccp(0.5f, 0.5f));
+    clip->ignoreAnchorPointForPosition(false);
+    auto ap = bg->getAnchorPoint();
+    clip->setPosition(ccp(bg->getPositionX() + (0.5f - ap.x) * sz.width, bg->getPositionY() + (0.5f - ap.y) * sz.height));
+    auto ps = pic->getContentSize();
+    float sc = std::max(box.width / ps.width, box.height / ps.height);
+    pic->setScale(sc);
+    pic->setPosition(ccp(box.width / 2.f, box.height / 2.f));
+    int op = 170;
+    if (pj->contains("end-screen-image-opacity")) op = (int)std::clamp<int64_t>((*pj)["end-screen-image-opacity"].asInt().unwrapOr(170), 0, 255);
+    pic->setOpacity(0);
+    pic->runAction(CCFadeTo::create(0.5f, (GLubyte)op));
+    clip->addChild(pic);
+    bg->getParent()->addChild(clip, bg->getZOrder() + 1);
+}
+
 class $modify(FPEndLevelLayer, EndLevelLayer) {
     void customSetup() {
         EndLevelLayer::customSetup();
@@ -1461,6 +1499,7 @@ class $modify(FPEndLevelLayer, EndLevelLayer) {
         Loader::get()->queueInMainThread([self]() {
             fpAddEndIcons(self->m_mainLayer ? (CCNode*)self->m_mainLayer : (CCNode*)self.data());
             fpTint(self.data(), "background", "end-screen-color");
+            fpEndImage(self.data());
             fpDumpTree(self.data(), "EndLevelLayer");
         });
     }
