@@ -24,6 +24,8 @@
 //    "chest-glow":           [r,g,b]         recolour the chest-opening glow + particles
 //    "end-screen-bubbles":   "bubble.png"    bubbles rise through the end screen when it opens
 //    "end-screen-color":     [r,g,b]         tint of the end-screen panel
+//    "death-sound":          "x.ogg"         replaces GD's death sound (setting: Pack death sound)
+//    "click-sound":          "x.ogg"         played when any button is pressed (setting: Button click sound)
 //    "death-burst":          {"sprites":["a.png",..],"colors":[[r,g,b],..],"count":14}   pictures that burst out where you die
 //    "end-screen-burst":     same format      a shower of pictures when the level complete screen opens
 //    "beat":                 {"bpm":125,"offset":0.27,"nodes":{"main-title":0.025,"profile-button":0.08}}
@@ -321,6 +323,37 @@ public:
         double ph = beat - std::floor(beat);
         float pulse = (float)std::exp(-ph * 7.0);           // quick kick, then settle
         for (auto& [node, sa] : m_nodes) if (node) node->setScale(sa.first * (1.f + sa.second * pulse));
+    }
+};
+
+// pack sounds that can be switched off: death sound swap, button click
+#include <Geode/modify/FMODAudioEngine.hpp>
+class $modify(FPAudio, FMODAudioEngine) {
+    int playEffectAdvanced(std::string path, float speed, float p2, float volume, float pitch, bool fft, bool reverb, int startMs, int endMs,
+                           int fadeIn, int fadeOut, bool loop, int effectID, bool override, bool noPreload, int channelID, int uniqueID,
+                           float minInterval, int sfxGroup) {
+        std::string ps = path;
+        if (ps.size() >= 14 && ps.substr(ps.size() - 14) == "explode_11.ogg" && Mod::get()->getSettingValue<bool>("pack-death-sound")) {
+            if (auto pj = fpPack()) {
+                auto f = fpStr(*pj, "death-sound");
+                auto full = f.empty() ? std::string() : fpFullPath(f);
+                if (!full.empty()) path = full;
+            }
+        }
+        return FMODAudioEngine::playEffectAdvanced(path, speed, p2, volume, pitch, fft, reverb, startMs, endMs, fadeIn, fadeOut, loop,
+                                                   effectID, override, noPreload, channelID, uniqueID, minInterval, sfxGroup);
+    }
+};
+#include <Geode/modify/CCMenuItemSpriteExtra.hpp>
+class $modify(FPButton, CCMenuItemSpriteExtra) {
+    void activate() {
+        CCMenuItemSpriteExtra::activate();
+        if (!Mod::get()->getSettingValue<bool>("pack-click-sound") || !m_activateSound.empty()) return;
+        static std::string s_click; static bool s_looked = false;
+        if (!s_looked) {
+            if (auto pj = fpPack()) { s_looked = true; auto f = fpStr(*pj, "click-sound"); if (!f.empty()) s_click = fpFullPath(f); }
+        }
+        if (!s_click.empty()) if (auto fm = FMODAudioEngine::get()) fm->playEffect(s_click, 1.f, 1.f, 0.6f * fpPackVolume());
     }
 };
 // ---------------------------------------------------------------------------
@@ -1693,34 +1726,26 @@ static void fpEndImage(EndLevelLayer* self) {
     if (!pj) return;
     auto file = fpStr(*pj, "end-screen-image");
     if (file.empty() || fpFullPath(file).empty()) return;
-    CCNode* root = self->m_mainLayer ? (CCNode*)self->m_mainLayer : (CCNode*)self;
-    if (root->getChildByID("end-image"_spr)) return;
-    auto bg = root->getChildByID("background");
-    if (!bg) bg = self->getChildByIDRecursive("background");
-    if (!bg || !bg->getParent()) return;
+    CCNode* panel = self->m_listLayer;                  // the pink panel itself
+    if (!panel || panel->getChildByID("end-image"_spr)) return;
     auto pic = CCSprite::create(file.c_str());
     if (!pic) return;
-    auto sz = bg->getScaledContentSize();
-    float inset = std::min(sz.width, sz.height) * 0.035f;
-    CCSize box = CCSize(sz.width - inset * 2.f, sz.height - inset * 2.f);
+    auto box = panel->getContentSize();
     auto stencil = CCLayerColor::create(ccc4(255, 255, 255, 255), box.width, box.height);
     auto clip = CCClippingNode::create(stencil);
     clip->setID("end-image"_spr);
     clip->setContentSize(box);
-    clip->setAnchorPoint(ccp(0.5f, 0.5f));
-    clip->ignoreAnchorPointForPosition(false);
-    auto ap = bg->getAnchorPoint();
-    clip->setPosition(ccp(bg->getPositionX() + (0.5f - ap.x) * sz.width, bg->getPositionY() + (0.5f - ap.y) * sz.height));
+    clip->setPosition(ccp(0, 0));
     auto ps = pic->getContentSize();
-    float sc = std::max(box.width / ps.width, box.height / ps.height);
-    pic->setScale(sc);
+    pic->setScale(std::max(box.width / ps.width, box.height / ps.height));
     pic->setPosition(ccp(box.width / 2.f, box.height / 2.f));
     int op = 170;
     if (pj->contains("end-screen-image-opacity")) op = (int)std::clamp<int64_t>((*pj)["end-screen-image-opacity"].asInt().unwrapOr(170), 0, 255);
     pic->setOpacity(0);
     pic->runAction(CCFadeTo::create(0.5f, (GLubyte)op));
     clip->addChild(pic);
-    bg->getParent()->addChild(clip, bg->getZOrder() + 1);
+    for (auto c : CCArrayExt<CCNode*>(panel->getChildren())) if (c->getZOrder() < 1) panel->reorderChild(c, 1);   // borders stay on top
+    panel->addChild(clip, 0);                           // above the panel colour, under its borders
 }
 
 class $modify(FPEndLevelLayer, EndLevelLayer) {

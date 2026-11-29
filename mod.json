@@ -5,7 +5,7 @@
     },
     "id": "flameperfect.flameperfect",
     "name": "The Flame Engine",
-    "version": "v1.5.1",
+    "version": "v1.5.2",
     "developer": "Flameperfect",
     "description": "Brings my Flameperfect texture packs to life: startup intros, animated menus and loading screens, themed lists and popups.",
     "early-load": true,
@@ -48,6 +48,18 @@
             "default": true,
             "name": "Animated menu video",
             "description": "Play the pack's video behind the main menu. Turn off to get the pack's plain background instead."
+        },
+        "pack-death-sound": {
+            "type": "bool",
+            "default": true,
+            "name": "Pack death sound",
+            "description": "Use the pack's own death sound. Turn off for GD's normal one."
+        },
+        "pack-click-sound": {
+            "type": "bool",
+            "default": true,
+            "name": "Button click sound",
+            "description": "Play the pack's click sound when you press a button."
         }
     },
     "links": {
