@@ -30,6 +30,7 @@
 //    "end-screen-burst":     same format      a shower of pictures when the level complete screen opens
 //    "beat":                 {"bpm":125,"offset":0.27,"nodes":{"main-title":0.025,"profile-button":0.08}}
 //                                            main-menu nodes pulse in time with the menu music (offset = first beat, seconds)
+//    "end-screen-hide-message": true        no random "Awesome!" / "Not bad!" message on the level complete screen
 //    "end-screen-image":     "pic.png"       a picture filling the end-screen panel, behind the text
 //    "end-screen-image-opacity": 0..255      how strong that picture is (default 170)
 //    "pause-color":          [r,g,b]         tint of the pause-menu panel
@@ -1721,6 +1722,26 @@ static void fpBubbleStream(CCNode* root, std::string const& file, float minScale
 }
 
 // a picture filling the end-screen panel, clipped to it, behind the text and buttons
+static void fpHideEndMessage(EndLevelLayer* self) {
+    auto pj = fpPack();
+    if (!pj || !fpBool(*pj, "end-screen-hide-message")) return;
+    CCNode* root = self->m_mainLayer ? (CCNode*)self->m_mainLayer : (CCNode*)self;
+    for (auto id : { "end-text", "complete-message", "end-message" })
+        if (auto n = root->getChildByIDRecursive(id); n && !typeinfo_cast<CCSprite*>(n)) n->setVisible(false);
+    // fallback: the message is a lone text line ending in ! / . / ? (stats all have a ':')
+    std::function<void(CCNode*, int)> walk = [&](CCNode* n, int d) {
+        for (auto c : CCArrayExt<CCNode*>(n->getChildren())) {
+            if (auto l = typeinfo_cast<CCLabelBMFont*>(c)) {
+                std::string t = l->getString() ? l->getString() : "";
+                if (!t.empty() && t.find(':') == std::string::npos && (t.back() == '!' || t.back() == '.' || t.back() == '?')) l->setVisible(false);
+            } else if (typeinfo_cast<TextArea*>(c)) {
+                c->setVisible(false);
+            } else if (d < 3) walk(c, d + 1);
+        }
+    };
+    walk(root, 0);
+}
+
 static void fpEndImage(EndLevelLayer* self) {
     auto pj = fpPack();
     if (!pj) return;
@@ -1757,6 +1778,7 @@ class $modify(FPEndLevelLayer, EndLevelLayer) {
             fpAddEndIcons(self->m_mainLayer ? (CCNode*)self->m_mainLayer : (CCNode*)self.data());
             fpTint(self.data(), "background", "end-screen-color");
             fpEndImage(self.data());
+            fpHideEndMessage(self.data());
             fpDumpTree(self.data(), "EndLevelLayer");
         });
     }
@@ -1764,6 +1786,7 @@ class $modify(FPEndLevelLayer, EndLevelLayer) {
         EndLevelLayer::showLayer(instant);
         fpAddEndIcons(this->m_mainLayer ? (CCNode*)this->m_mainLayer : (CCNode*)this);
         fpEndBubbles(this);
+        fpHideEndMessage(this);
         if (auto pj = fpPack(); pj && pj->contains("end-screen-burst")) fpBurst(this, CCPointZero, (*pj)["end-screen-burst"], true);
         if (auto pj = fpPack(); pj && fpBool(*pj, "end-screen-stream"))
             fpBubbleStream(this, fpStr(*pj, "end-screen-bubbles"));
