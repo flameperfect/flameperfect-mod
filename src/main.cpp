@@ -16,6 +16,7 @@
 //    "loading-shader":       "file.glsl"     animated loading screen (same format as menu-shader;
 //                                            also gets "uniform float progress", 0..1 as GD loads)
 //    "loading-color":        [r,g,b]         loading screen colour (when no image)
+//    "loading-hide-logos":   true            no RobTop / fmod / cocos2d logos on the loading screen
 //    "loading-messages":     ["...", ...]    custom loading screen messages
 //    "startup-intro":        "intro.webp"    animated webp played once over the main menu at launch
 //    "startup-sound":        "intro.mp3"     sound played with it (or on its own at launch if there is no intro)
@@ -221,7 +222,7 @@ public:
     plm_t* m_plm = nullptr;
     std::vector<uint8_t> m_rgba;
     int m_w = 0, m_h = 0;
-    double m_dur = 0, m_own = 0;
+    double m_dur = 0, m_own = 0, m_lastSong = -2.0, m_stall = 0, m_logT = 4.0;
     std::string m_music;
     static FPVideoBG* create(std::string const& file, std::string const& music) {
         auto full = fpFullPath(file);
@@ -257,11 +258,27 @@ public:
     }
     void update(float dt) override {
         if (!m_plm || m_dur <= 0) return;
-        double t;
+        // the clock: the menu music's own play position (read straight from FMOD); if that isn't
+        // available or stops moving, keep time ourselves so the video never freezes
+        double t = m_own + dt, songT = -1.0;
         auto fm = FMODAudioEngine::get();
-        if (fm && !m_music.empty() && fm->isMusicPlaying(m_music, 0)) t = fm->getMusicTimeMS(0) / 1000.0;
-        else t = m_own + dt;
+        if (fm && fm->m_backgroundMusicChannel) {
+            int n = 0;
+            fm->m_backgroundMusicChannel->getNumChannels(&n);
+            for (int i = 0; i < n; i++) {
+                FMOD::Channel* ch = nullptr; bool playing = false; unsigned int ms = 0;
+                if (fm->m_backgroundMusicChannel->getChannel(i, &ch) != FMOD_OK || !ch) continue;
+                if (ch->isPlaying(&playing) != FMOD_OK || !playing) continue;
+                if (ch->getPosition(&ms, FMOD_TIMEUNIT_MS) == FMOD_OK) { songT = ms / 1000.0; break; }
+            }
+        }
+        if (songT >= 0.0 && (songT != m_lastSong || m_stall < 0.5)) {
+            if (songT == m_lastSong) m_stall += dt; else m_stall = 0;
+            m_lastSong = songT; t = songT;
+        }
         m_own = t;
+        m_logT += dt;
+        if (m_logT > 5.0) { m_logT = 0; log::info("Flame Engine: menu video t={:.2f} song={:.2f} video={:.2f}", t, songT, plm_get_time(m_plm)); }
         t = std::fmod(t, m_dur);
         double cur = plm_get_time(m_plm);
         plm_frame_t* last = nullptr;
@@ -537,6 +554,16 @@ class $modify(FPLoadingLayer, LoadingLayer) {
         matjson::Value j = pj ? *pj : matjson::Value();
         if (pj && !refresh) fpStartIntro(j);
 
+        if (pj && fpBool(j, "loading-hide-logos")) {
+            std::function<void(CCNode*)> hide = [&](CCNode* n) {
+                for (auto c : CCArrayExt<CCNode*>(n->getChildren())) {
+                    if (isSpriteFrameName(c, "RobTopLogoBig_001.png") || isSpriteName(c, "fmodLogo.png") || isSpriteName(c, "cocos2DxLogo.png") ||
+                        c->getID() == "robtop-logo" || c->getID() == "fmod-logo" || c->getID() == "cocos2d-logo") c->setVisible(false);
+                    else hide(c);
+                }
+            };
+            hide(this);
+        }
         CCSprite* oldBg = nullptr;   // GD's background = game_bg_01 tinted (0,102,255)
         for (auto child : CCArrayExt<CCNode*>(this->getChildren())) {
             auto spr = typeinfo_cast<CCSprite*>(child);
