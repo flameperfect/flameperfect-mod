@@ -1033,6 +1033,14 @@ class $modify(FPProfilePage, ProfilePage) {
 
 // Other mods' menus build GD-style brown panels themselves (a brown CCLayerColor list background,
 // brown search bars) without going through GD's list classes: recolour those by colour too.
+// a colour the pack already chose for a list (so it is never recoloured again)
+static bool fpIsPackListColor(ccColor3B c) {
+    for (auto k : { "list-bg", "list-cell-odd", "list-cell-even", "list-cell-selected", "comment-list-bg", "comment-cell-odd", "comment-cell-even",
+                    "comment-cell-box-odd", "comment-cell-box-even", "comment-cell-small-odd", "comment-cell-small-even" }) {
+        if (auto col = fpListColor(k); col && col->r == c.r && col->g == c.g && col->b == c.b) return true;
+    }
+    return false;
+}
 static void fpRebrownTree(CCNode* node, int depth = 0) {
     if (!node || depth > 8) return;
     // each panel is recoloured once: our own colours are brown too, so a second pass would keep darkening them
@@ -1046,7 +1054,7 @@ static void fpRebrownTree(CCNode* node, int depth = 0) {
         if (c.r == 191 && c.g == 114 && c.b == 62) { if (auto col = fpListColor("list-bg")) lc->setColor(*col); }
         else if (c.r == 161 && c.g == 88 && c.b == 44) { if (auto col = fpListColor("list-cell-odd")) lc->setColor(*col); }
         else if (c.r == 194 && c.g == 114 && c.b == 62) { if (auto col = fpListColor("list-cell-even")) lc->setColor(*col); }
-        else if (fpIsBrown(c)) {
+        else if (fpIsBrown(c) && !fpIsPackListColor(c)) {
             // other brown panels mods draw themselves: the pack's list colour, kept as light/dark as the original
             if (auto col = fpListColor("list-bg")) {
                 auto lum = [](ccColor3B x) { return 0.30f * x.r + 0.59f * x.g + 0.11f * x.b; };
@@ -1061,7 +1069,7 @@ static void fpRebrownTree(CCNode* node, int depth = 0) {
             bool square = false;
             if (auto spr = typeinfo_cast<CCSprite*>(node)) square = fpIsSquareTexture(spr->getTexture());
             else if (typeinfo_cast<CCScale9Sprite*>(node)) square = true;
-            if (square && fpIsBrown(c)) {
+            if (square && fpIsBrown(c) && !fpIsPackListColor(c) && !(c.r == s_brownTo->r && c.g == s_brownTo->g && c.b == s_brownTo->b)) {
                 mark(node);
                 auto lum = [](ccColor3B x) { return 0.30f * x.r + 0.59f * x.g + 0.11f * x.b; };
                 float k = std::clamp(lum(c) / lum({ 130, 64, 32 }), 0.2f, 1.0f);
