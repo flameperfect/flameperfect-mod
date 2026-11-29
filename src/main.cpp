@@ -1401,34 +1401,40 @@ static void fpTint(CCNode* root, char const* id, char const* key) {
     if (auto node = typeinfo_cast<CCRGBAProtocol*>(root->getChildByIDRecursive(id))) node->setColor(*col);
 }
 
-// a slow, endless stream of bubbles (pause menu)
-static void fpBubbleStream(CCNode* root, std::string const& file) {
-    if (file.empty() || fpFullPath(file).empty() || root->getChildByID("bubble-stream"_spr)) return;
+// a slow, endless stream of bubbles (pause menu). When given a panel node they rise inside that panel
+// only (and hide with it), otherwise across the whole screen.
+static void fpBubbleStream(CCNode* root, std::string const& file, float minScale = 0.25f, float scaleRange = 0.45f) {
+    if (!root || file.empty() || fpFullPath(file).empty() || root->getChildByID("bubble-stream"_spr)) return;
     auto holder = CCNode::create();
     holder->setID("bubble-stream"_spr);
-    root->addChild(holder, -1);
-    auto win = CCDirector::get()->getWinSize();
-    auto spawn = [holder, file, win]() {
+    auto area = root->getContentSize();
+    bool panel = area.width > 1.f && area.height > 1.f && !typeinfo_cast<CCLayer*>(root);
+    if (!panel) area = CCDirector::get()->getWinSize();
+    root->addChild(holder, panel ? 1 : -1);
+    auto spawn = [holder, file, area, panel, minScale, scaleRange]() {
         auto b = CCSprite::create(file.c_str());
         if (!b) return;
         float r = (float)rand() / RAND_MAX;
-        float scale = 0.25f + 0.45f * ((float)rand() / RAND_MAX);
+        float scale = minScale + scaleRange * ((float)rand() / RAND_MAX);
         float time = 5.f + 4.f * ((float)rand() / RAND_MAX);
-        b->setPosition(ccp(win.width * (0.08f + 0.84f * r), -10.f));
+        float inset = panel ? 0.10f : 0.08f;
+        float h = b->getContentSize().height * scale;
+        b->setPosition(ccp(area.width * (inset + (1.f - 2.f * inset) * r), panel ? h * 0.6f : -10.f));
         b->setScale(scale);
         b->setOpacity(0);
         holder->addChild(b);
         float wob = (rand() % 2 ? 1.f : -1.f) * (5.f + 8.f * r);
+        float rise = panel ? area.height - h * 1.2f : area.height + 20.f;
         b->runAction(CCSpawn::create(
-            CCFadeTo::create(0.5f, 150),
-            CCMoveBy::create(time, ccp(0, win.height + 20.f)),
+            CCSequence::create(CCFadeTo::create(0.6f, 160), CCDelayTime::create(std::max(0.f, time - 1.8f)), CCFadeOut::create(1.2f), nullptr),
+            CCMoveBy::create(time, ccp(0, rise)),
             CCRepeat::create(CCSequence::create(CCMoveBy::create(0.8f, ccp(wob, 0)), CCMoveBy::create(0.8f, ccp(-wob, 0)), nullptr), (unsigned)(time / 1.6f)),
             nullptr
         ));
         b->runAction(CCSequence::create(CCDelayTime::create(time), CCRemoveSelf::create(), nullptr));
     };
     holder->runAction(CCRepeatForever::create(CCSequence::create(
-        CallFuncExt::create(spawn), CCDelayTime::create(0.45f), nullptr
+        CallFuncExt::create(spawn), CCDelayTime::create(0.55f), nullptr
     )));
 }
 
@@ -1478,7 +1484,11 @@ class $modify(FPPauseLayer, PauseLayer) {
                 }
             }
             if (auto pj = fpPack()) {
-                if (fpBool(*pj, "pause-bubbles")) fpBubbleStream(self.data(), fpStr(*pj, "end-screen-bubbles"));
+                if (fpBool(*pj, "pause-bubbles")) {
+                    // inside the pause panel only, so they hide with it (eye button) and never float over the level
+                    auto panel = self->getChildByIDRecursive("background");
+                    fpBubbleStream(panel ? panel : (CCNode*)self.data(), fpStr(*pj, "end-screen-bubbles"), 0.55f, 0.45f);
+                }
             }
             fpDumpTree(self.data(), "PauseLayer");
         });
