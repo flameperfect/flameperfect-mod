@@ -24,6 +24,10 @@
 //    "chest-glow":           [r,g,b]         recolour the chest-opening glow + particles
 //    "end-screen-bubbles":   "bubble.png"    bubbles rise through the end screen when it opens
 //    "end-screen-color":     [r,g,b]         tint of the end-screen panel
+//    "death-burst":          {"sprites":["a.png",..],"colors":[[r,g,b],..],"count":14}   pictures that burst out where you die
+//    "end-screen-burst":     same format      a shower of pictures when the level complete screen opens
+//    "beat":                 {"bpm":125,"offset":0.27,"nodes":{"main-title":0.025,"profile-button":0.08}}
+//                                            main-menu nodes pulse in time with the menu music (offset = first beat, seconds)
 //    "end-screen-image":     "pic.png"       a picture filling the end-screen panel, behind the text
 //    "end-screen-image-opacity": 0..255      how strong that picture is (default 170)
 //    "pause-color":          [r,g,b]         tint of the pause-menu panel
@@ -231,6 +235,94 @@ static void fpApplyPackVolume() {
         if (fm->m_backgroundMusicChannel->getChannel(i, &ch) == FMOD_OK && ch) ch->setVolume(v);
     }
 }
+
+// ---------------------------------------------------------------------------
+// bursts of pictures (music notes etc.): on death, and when the level complete screen opens
+static void fpBurst(CCNode* parent, CCPoint at, matjson::Value const& cfg, bool shower) {
+    if (!parent || !cfg.isObject() || !cfg.contains("sprites")) return;
+    std::vector<std::string> sprites;
+    for (auto& v : cfg["sprites"]) { auto f = v.asString().unwrapOr(""); if (!f.empty() && !fpFullPath(f).empty()) sprites.push_back(f); }
+    if (sprites.empty()) return;
+    std::vector<ccColor3B> cols;
+    if (cfg.contains("colors")) for (auto& c : cfg["colors"]) if (auto cc = fpColor(c)) cols.push_back(*cc);
+    int count = (int)std::clamp<int64_t>(cfg.contains("count") ? cfg["count"].asInt().unwrapOr(14) : 14, 1, 60);
+    auto rnd = []() { return (float)rand() / RAND_MAX; };
+    auto win = CCDirector::get()->getWinSize();
+    for (int i = 0; i < count; i++) {
+        auto spr = CCSprite::create(sprites[rand() % sprites.size()].c_str());
+        if (!spr) continue;
+        if (!cols.empty()) spr->setColor(cols[rand() % cols.size()]);
+        float sc = (shower ? 0.35f : 0.28f) + 0.25f * rnd();
+        spr->setScale(0.f);
+        spr->setRotation(-30.f + 60.f * rnd());
+        float life = shower ? 2.2f + 1.2f * rnd() : 0.7f + 0.4f * rnd();
+        CCPoint to;
+        if (shower) {                                   // fall from above the panel, drifting sideways
+            spr->setPosition(ccp(win.width * (0.1f + 0.8f * rnd()), win.height + 20.f));
+            to = ccp((rnd() - 0.5f) * 80.f, -(win.height * (0.75f + 0.3f * rnd())));
+            spr->runAction(CCSequence::create(CCDelayTime::create(0.6f * rnd()), CCScaleTo::create(0.15f, sc), nullptr));
+        } else {                                        // burst outwards from the player
+            float a = 6.2832f * (i + rnd() * 0.6f) / count, d = 45.f + 55.f * rnd();
+            spr->setPosition(at);
+            to = ccp(cosf(a) * d, sinf(a) * d);
+            spr->runAction(CCEaseBackOut::create(CCScaleTo::create(0.18f, sc)));
+        }
+        parent->addChild(spr, 1000);
+        spr->runAction(CCSpawn::create(
+            CCEaseOut::create(CCMoveBy::create(life, to), shower ? 1.2f : 2.5f),
+            CCRotateBy::create(life, (rnd() - 0.5f) * 220.f),
+            CCSequence::create(CCDelayTime::create(life * 0.6f), CCFadeOut::create(life * 0.4f), nullptr),
+            nullptr));
+        spr->runAction(CCSequence::create(CCDelayTime::create(life + 0.7f), CCRemoveSelf::create(), nullptr));
+    }
+}
+#include <Geode/modify/PlayerObject.hpp>
+class $modify(FPPlayerObject, PlayerObject) {
+    void playDeathEffect() {
+        PlayerObject::playDeathEffect();
+        auto pj = fpPack();
+        if (!pj || !pj->contains("death-burst") || !this->getParent()) return;
+        CCNode* parent = this->getParent(); CCPoint at = this->getPosition();
+        while (parent && typeinfo_cast<CCSpriteBatchNode*>(parent)) { at = parent->convertToWorldSpace(at); parent = parent->getParent(); if (parent) at = parent->convertToNodeSpace(at); }
+        if (parent) fpBurst(parent, at, (*pj)["death-burst"], false);
+    }
+};
+
+// main-menu nodes that pulse with the beat of the menu music
+class FPBeat : public CCNode {
+public:
+    double m_bpm = 120, m_off = 0, m_own = 0;
+    std::vector<std::pair<Ref<CCNode>, std::pair<float, float>>> m_nodes;   // node, (base scale, amount)
+    static FPBeat* create(CCNode* root, matjson::Value const& cfg) {
+        auto ret = new FPBeat();
+        ret->m_bpm = cfg.contains("bpm") ? cfg["bpm"].asDouble().unwrapOr(120) : 120;
+        ret->m_off = cfg.contains("offset") ? cfg["offset"].asDouble().unwrapOr(0) : 0;
+        if (cfg.contains("nodes")) for (auto& item : cfg["nodes"]) {
+            auto key = item.getKey(); if (!key) continue;
+            auto n = root->getChildByIDRecursive(*key); if (!n) continue;
+            ret->m_nodes.push_back({ Ref<CCNode>(n), { n->getScale(), (float)item.asDouble().unwrapOr(0.05) } });
+        }
+        ret->init(); ret->autorelease(); ret->scheduleUpdate(); return ret;
+    }
+    void update(float dt) override {
+        double t = m_own + dt;
+        auto fm = FMODAudioEngine::get();
+        if (fm && fm->m_backgroundMusicChannel) {
+            int n = 0; fm->m_backgroundMusicChannel->getNumChannels(&n);
+            for (int i = 0; i < n; i++) {
+                FMOD::Channel* ch = nullptr; bool playing = false; unsigned int ms = 0;
+                if (fm->m_backgroundMusicChannel->getChannel(i, &ch) != FMOD_OK || !ch) continue;
+                if (ch->isPlaying(&playing) != FMOD_OK || !playing) continue;
+                if (ch->getPosition(&ms, FMOD_TIMEUNIT_MS) == FMOD_OK) { t = ms / 1000.0; break; }
+            }
+        }
+        m_own = t;
+        double beat = (t - m_off) * m_bpm / 60.0;
+        double ph = beat - std::floor(beat);
+        float pulse = (float)std::exp(-ph * 7.0);           // quick kick, then settle
+        for (auto& [node, sa] : m_nodes) if (node) node->setScale(sa.first * (1.f + sa.second * pulse));
+    }
+};
 // ---------------------------------------------------------------------------
 // "menu-video": an MPEG-1 video behind the main menu. The menu music is the clock:
 // every frame the video is moved to wherever the song is, so sound and picture always match
@@ -1027,6 +1119,7 @@ class $modify(FPMenuLayer, MenuLayer) {
         cleanButton("GJ_dailyRewardBtn_001.png", "fp_daily_clean.png");
 
         // background: a video (in time with the menu music) ...
+        if (j.contains("beat")) this->addChild(FPBeat::create(this, j["beat"]));
         // keep the pack music at the "Pack sound volume" setting while on the main menu (applies live)
         if (!fpMenuMusic(j).empty()) {
             this->runAction(CCRepeatForever::create(CCSequence::create(
@@ -1646,6 +1739,7 @@ class $modify(FPEndLevelLayer, EndLevelLayer) {
         EndLevelLayer::showLayer(instant);
         fpAddEndIcons(this->m_mainLayer ? (CCNode*)this->m_mainLayer : (CCNode*)this);
         fpEndBubbles(this);
+        if (auto pj = fpPack(); pj && pj->contains("end-screen-burst")) fpBurst(this, CCPointZero, (*pj)["end-screen-burst"], true);
         if (auto pj = fpPack(); pj && fpBool(*pj, "end-screen-stream"))
             fpBubbleStream(this, fpStr(*pj, "end-screen-bubbles"));
         if (!s_completeText || !s_completeText->getParent()) return;
