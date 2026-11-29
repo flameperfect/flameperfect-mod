@@ -242,7 +242,8 @@ public:
         tex->release();
         ret->autorelease();
         auto win = CCDirector::get()->getWinSize();
-        float sc = std::max(win.width / w, win.height / h);
+        auto cs = ret->getContentSize();   // in points (GD divides by its texture scale)
+        float sc = std::max(win.width / std::max(1.f, cs.width), win.height / std::max(1.f, cs.height));
         ret->setScale(sc);
         ret->setPosition(win / 2);
         ret->showFrame(plm_decode_video(plm));
