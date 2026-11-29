@@ -829,7 +829,7 @@ class $modify(FPMenuGameLayer, MenuGameLayer) {
     void resetPlayer() {
         MenuGameLayer::resetPlayer();
         auto pj = fpPack();
-        if (pj && fpBool(*pj, "own-menu-icons")) fpApplyMyIcons(m_playerObject);
+        if (pj && fpBool(*pj, "own-menu-icons") && Mod::get()->getSettingValue<bool>("own-menu-icons")) fpApplyMyIcons(m_playerObject);
     }
 };
 
@@ -1458,13 +1458,22 @@ static CCSprite* fpFindComplete(CCNode* node, int depth = 0) {
 static Ref<CCSprite> s_completeText = nullptr;
 
 class $modify(FPPlayLayer, PlayLayer) {
+    void togglePracticeMode(bool practice) {
+        if (Mod::get()->getSettingValue<bool>("practice-music-sync")) this->m_practiceMusicSync = true;
+        PlayLayer::togglePracticeMode(practice);
+    }
+
     void showCompleteText() {
         s_completeText = nullptr;
         PlayLayer::showCompleteText();
         auto pj = fpPack();
         if (pj && fpBool(*pj, "level-complete-flyin")) s_completeText = fpFindComplete(this);
     }
-    void resetLevel() { s_completeText = nullptr; PlayLayer::resetLevel(); }
+    void resetLevel() {
+        s_completeText = nullptr;
+        if (Mod::get()->getSettingValue<bool>("practice-music-sync")) this->m_practiceMusicSync = true;
+        PlayLayer::resetLevel();
+    }
     void onQuit() { s_completeText = nullptr; PlayLayer::onQuit(); }
 };
 

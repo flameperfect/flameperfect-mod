@@ -5,7 +5,7 @@
     },
     "id": "flameperfect.flameperfect",
     "name": "The Flame Engine",
-    "version": "v1.5.3",
+    "version": "v1.5.4",
     "developer": "Flameperfect",
     "description": "Brings my Flameperfect texture packs to life: startup intros, animated menus and loading screens, themed lists and popups.",
     "early-load": true,
@@ -17,17 +17,16 @@
         "geode.node-ids": ">=v1.15.0"
     },
     "settings": {
+        "title-pack": {
+            "type": "title",
+            "name": "Pack features",
+            "description": "Things the installed texture pack adds. Turn any of them off here."
+        },
         "play-intro": {
             "type": "bool",
             "default": true,
             "name": "Play pack intros",
             "description": "Plays the pack's intro animation when GD opens. You can also click to skip it."
-        },
-        "check-updates": {
-            "type": "bool",
-            "default": true,
-            "name": "Check for updates",
-            "description": "When GD opens, check if there's a newer version of The Flame Engine and offer to update it."
         },
         "pack-volume": {
             "type": "float",
@@ -60,6 +59,29 @@
             "default": true,
             "name": "Button click sound",
             "description": "Play the pack's click sound when you press a button."
+        },
+        "title-engine": {
+            "type": "title",
+            "name": "Flame Engine extras",
+            "description": "Things The Flame Engine adds itself, with any pack."
+        },
+        "practice-music-sync": {
+            "type": "bool",
+            "default": true,
+            "name": "Always practice music sync",
+            "description": "Keeps GD's Practice Music Sync turned on every time you enter practice mode, so it never switches itself off."
+        },
+        "own-menu-icons": {
+            "type": "bool",
+            "default": true,
+            "name": "Your icons on the menu",
+            "description": "The icons running across the main menu use your own icons and colours (when the pack allows it)."
+        },
+        "check-updates": {
+            "type": "bool",
+            "default": true,
+            "name": "Check for updates",
+            "description": "When GD opens, check if there's a newer version of The Flame Engine and offer to update it."
         }
     },
     "links": {
