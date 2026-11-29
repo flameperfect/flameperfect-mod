@@ -30,6 +30,8 @@
 //                                            logo (fractions of it, 0,0 = bottom left) plays a sound + note burst
 //    "comment-frame":        "frame.png"     a smooth 9-slice frame drawn instead of GD's comment-list border pieces
 //    "comment-frame-inset":  16              its corner size in points (default 16)
+//    "button-notes":         {"sprites":["a.png",..],"opacity":70,"count":3}   little pictures scattered on every
+//                                            text button (each button gets its own random spots)
 //    "death-burst":          {"sprites":["a.png",..],"colors":[[r,g,b],..],"count":14}   pictures that burst out where you die
 //    "end-screen-burst":     same format      a shower of pictures when the level complete screen opens
 //    "beat":                 {"bpm":125,"offset":0.27,"nodes":{"main-title":0.025,"profile-button":0.08}}
@@ -368,7 +370,43 @@ class $modify(FPAudio, FMODAudioEngine) {
     }
 };
 #include <Geode/modify/CCMenuItemSpriteExtra.hpp>
+static void fpButtonNotes(CCNode* spr) {
+    auto pj = fpPack();
+    if (!pj || !spr || !pj->contains("button-notes")) return;
+    CCNode* host = nullptr;
+    if (auto bs = typeinfo_cast<ButtonSprite*>(spr)) host = bs->m_BGSprite;
+    else if (typeinfo_cast<SearchButton*>(spr)) host = spr;
+    if (!host || host->getChildByID("button-notes"_spr)) return;
+    auto cfg = (*pj)["button-notes"];
+    std::vector<std::string> files;
+    if (cfg.contains("sprites")) for (auto& v : cfg["sprites"]) { auto f = v.asString().unwrapOr(""); if (!f.empty() && !fpFullPath(f).empty()) files.push_back(f); }
+    if (files.empty()) return;
+    int count = cfg.contains("count") ? (int)cfg["count"].asInt().unwrapOr(3) : 3;
+    int op = cfg.contains("opacity") ? (int)cfg["opacity"].asInt().unwrapOr(70) : 70;
+    auto sz = host->getContentSize();
+    if (sz.width < 20 || sz.height < 10) return;
+    for (auto c : CCArrayExt<CCNode*>(host->getChildren())) if (c->getZOrder() < 2) c->setZOrder(2);   // text + icons stay on top
+    auto holder = CCNode::create(); holder->setID("button-notes"_spr); holder->setContentSize(sz);
+    auto rnd = []() { return (float)rand() / RAND_MAX; };
+    for (int i = 0; i < count; i++) {
+        auto n = CCSprite::create(files[rand() % files.size()].c_str());
+        if (!n) continue;
+        float h = sz.height * (0.30f + 0.15f * rnd());
+        n->setScale(h / std::max(1.f, n->getContentSize().height));
+        float slot = (i + 0.15f + 0.7f * rnd()) / count;            // spread along the button, a different spot every time
+        n->setPosition(ccp(sz.width * (0.06f + 0.88f * slot), sz.height * (0.25f + 0.5f * rnd())));
+        n->setRotation(-25.f + 50.f * rnd());
+        n->setOpacity((GLubyte)std::clamp(op, 0, 255));
+        holder->addChild(n);
+    }
+    host->addChild(holder, 1);
+}
 class $modify(FPButton, CCMenuItemSpriteExtra) {
+    bool init(CCNode* sprite, CCNode* selected, CCObject* target, SEL_MenuHandler cb) {
+        if (!CCMenuItemSpriteExtra::init(sprite, selected, target, cb)) return false;
+        fpButtonNotes(sprite);
+        return true;
+    }
     void activate() {
         CCMenuItemSpriteExtra::activate();
         if (!Mod::get()->getSettingValue<bool>("pack-click-sound") || !m_activateSound.empty()) return;
