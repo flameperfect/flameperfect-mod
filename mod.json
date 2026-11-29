@@ -5,7 +5,7 @@
     },
     "id": "flameperfect.flameperfect",
     "name": "The Flame Engine",
-    "version": "v1.5.4",
+    "version": "v1.5.5",
     "developer": "Flameperfect",
     "description": "Brings my Flameperfect texture packs to life: startup intros, animated menus and loading screens, themed lists and popups.",
     "early-load": true,
@@ -26,7 +26,9 @@
             "type": "bool",
             "default": true,
             "name": "Play pack intros",
-            "description": "Plays the pack's intro animation when GD opens. You can also click to skip it."
+            "description": "Plays the pack's intro animation when GD opens. You can also click to skip it.",
+            "enable-if": "saved:fp-has-intro",
+            "enable-if-description": "Your current pack doesn't have an intro or startup sound."
         },
         "pack-volume": {
             "type": "float",
@@ -40,25 +42,41 @@
                 "arrows": false,
                 "input": true,
                 "slider-step": 1
-            }
+            },
+            "enable-if": "saved:fp-has-sound",
+            "enable-if-description": "Your current pack doesn't have its own music or sounds."
         },
         "menu-video": {
             "type": "bool",
             "default": true,
             "name": "Animated menu video",
-            "description": "Play the pack's video behind the main menu. Turn off to get the pack's plain background instead."
+            "description": "Play the pack's video behind the main menu. Turn off to get the pack's plain background instead.",
+            "enable-if": "saved:fp-has-video",
+            "enable-if-description": "Your current pack doesn't have a menu video."
+        },
+        "menu-beat": {
+            "type": "bool",
+            "default": true,
+            "name": "Menu beat pulse",
+            "description": "The logo and buttons on the main menu pulse to the beat of the pack's music.",
+            "enable-if": "saved:fp-has-beat",
+            "enable-if-description": "Your current pack doesn't have a beat pulse."
         },
         "pack-death-sound": {
             "type": "bool",
             "default": true,
             "name": "Pack death sound",
-            "description": "Use the pack's own death sound. Turn off for GD's normal one."
+            "description": "Use the pack's own death sound. Turn off for GD's normal one.",
+            "enable-if": "saved:fp-has-death-sound",
+            "enable-if-description": "Your current pack doesn't have its own death sound."
         },
         "pack-click-sound": {
             "type": "bool",
             "default": true,
             "name": "Button click sound",
-            "description": "Play the pack's click sound when you press a button."
+            "description": "Play the pack's click sound when you press a button.",
+            "enable-if": "saved:fp-has-click-sound",
+            "enable-if-description": "Your current pack doesn't have a click sound."
         },
         "title-engine": {
             "type": "title",
@@ -75,7 +93,9 @@
             "type": "bool",
             "default": true,
             "name": "Your icons on the menu",
-            "description": "The icons running across the main menu use your own icons and colours (when the pack allows it)."
+            "description": "The icons running across the main menu use your own icons and colours (when the pack allows it).",
+            "enable-if": "saved:fp-has-own-icons",
+            "enable-if-description": "Your current pack doesn't have menu icons that can use yours."
         },
         "check-updates": {
             "type": "bool",

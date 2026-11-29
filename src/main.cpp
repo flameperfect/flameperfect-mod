@@ -688,12 +688,32 @@ static void fpCleanLogo(CCNode* layer) {
 static void fpStartIntro(matjson::Value const& j);
 static std::string s_loadingMsg;
 
+
+// which pack features exist -> saved values the settings page uses to grey out toggles that do nothing
+static void fpUpdateFeatureFlags() {
+    auto pj = fpPack();
+    auto has = [&](std::initializer_list<char const*> keys) {
+        if (!pj) return false;
+        for (auto k : keys) if (pj->contains(k)) return true;
+        return false;
+    };
+    auto mod = Mod::get();
+    mod->setSavedValue<bool>("fp-has-intro", has({ "startup-intro", "startup-sound" }) || !fpFullPath("intro/intro.webp").empty());
+    mod->setSavedValue<bool>("fp-has-sound", has({ "menu-music", "startup-sound", "click-sound", "death-sound" }) || !fpFullPath("music/menu.mp3").empty());
+    mod->setSavedValue<bool>("fp-has-video", has({ "menu-video" }));
+    mod->setSavedValue<bool>("fp-has-beat", has({ "beat" }));
+    mod->setSavedValue<bool>("fp-has-death-sound", has({ "death-sound" }));
+    mod->setSavedValue<bool>("fp-has-click-sound", has({ "click-sound" }));
+    mod->setSavedValue<bool>("fp-has-own-icons", pj && fpBool(*pj, "own-menu-icons"));
+}
+
 class $modify(FPLoadingLayer, LoadingLayer) {
     bool init(bool refresh) {
         if (!LoadingLayer::init(refresh)) return false;
 
         s_squareTex.clear();
         fpRefreshBrown();
+        fpUpdateFeatureFlags();
         fpCleanLogo(this);
         auto pj = fpPack();
         matjson::Value j = pj ? *pj : matjson::Value();
@@ -1119,6 +1139,7 @@ class $modify(FPMenuLayer, MenuLayer) {
         if (!MenuLayer::init()) return false;
         s_squareTex.clear();
         fpRefreshBrown();
+        fpUpdateFeatureFlags();
         auto pj = fpPack();
         if (!pj) return true;
         auto j = *pj;
@@ -1153,7 +1174,7 @@ class $modify(FPMenuLayer, MenuLayer) {
         cleanButton("GJ_dailyRewardBtn_001.png", "fp_daily_clean.png");
 
         // background: a video (in time with the menu music) ...
-        if (j.contains("beat")) this->addChild(FPBeat::create(this, j["beat"]));
+        if (j.contains("beat") && Mod::get()->getSettingValue<bool>("menu-beat")) this->addChild(FPBeat::create(this, j["beat"]));
         // keep the pack music at the "Pack sound volume" setting while on the main menu (applies live)
         if (!fpMenuMusic(j).empty()) {
             this->runAction(CCRepeatForever::create(CCSequence::create(
