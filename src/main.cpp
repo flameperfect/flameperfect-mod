@@ -8,6 +8,8 @@
 //  flameperfect.json keys (all optional):
 //    "own-menu-icons":       true            title-screen icons use the player's own icons/colours
 //    "menu-shader":          "file.glsl"     background shader for the main menu (static image or animated)
+//    "menu-video":           "file.mpg"      MPEG-1 video as the main menu background, kept in sync with the
+//                                            menu music (set "menu-music" to the video's soundtrack)
 //    "menu-hide-ground":     true            hide the ground on the main menu (and on other menus with "all-menus")
 //    "all-menus":            true            also draw that background on the other menus
 //    "loading-background":   "file.png"      image behind the loading screen   (also: loading-bg.png)
@@ -58,6 +60,9 @@
 #include <asp/fs/std.hpp>
 #include <filesystem>
 #include <webp/demux.h>
+#include <cstddef>
+#include <cstdint>
+#include "pl_mpeg.h"
 
 using namespace geode::prelude;
 
@@ -203,6 +208,74 @@ public:
         this->unscheduleUpdate();
         fpAmbStop();
         CCNode::onExit();
+    }
+};
+
+
+// ---------------------------------------------------------------------------
+// "menu-video": an MPEG-1 video behind the main menu. The menu music is the clock:
+// every frame the video is moved to wherever the song is, so sound and picture always match
+// (even after leaving the main menu and coming back).
+class FPVideoBG : public CCSprite {
+public:
+    plm_t* m_plm = nullptr;
+    std::vector<uint8_t> m_rgba;
+    int m_w = 0, m_h = 0;
+    double m_dur = 0, m_own = 0;
+    std::string m_music;
+    static FPVideoBG* create(std::string const& file, std::string const& music) {
+        auto full = fpFullPath(file);
+        if (full.empty()) return nullptr;
+        auto plm = plm_create_with_filename(full.c_str());
+        if (!plm) { log::warn("Flame Engine: can't open menu video {}", full); return nullptr; }
+        plm_set_audio_enabled(plm, 0);
+        plm_set_loop(plm, 0);
+        int w = plm_get_width(plm), h = plm_get_height(plm);
+        if (w <= 0 || h <= 0) { plm_destroy(plm); return nullptr; }
+        auto ret = new FPVideoBG();
+        ret->m_plm = plm; ret->m_w = w; ret->m_h = h; ret->m_dur = plm_get_duration(plm); ret->m_music = music;
+        ret->m_rgba.assign((size_t)w * h * 4, 0);
+        auto tex = new CCTexture2D();
+        tex->initWithData(ret->m_rgba.data(), kCCTexture2DPixelFormat_RGBA8888, w, h, CCSize((float)w, (float)h));
+        if (!ret->initWithTexture(tex)) { tex->release(); delete ret; return nullptr; }
+        tex->release();
+        ret->autorelease();
+        auto win = CCDirector::get()->getWinSize();
+        float sc = std::max(win.width / w, win.height / h);
+        ret->setScale(sc);
+        ret->setPosition(win / 2);
+        ret->showFrame(plm_decode_video(plm));
+        ret->scheduleUpdate();
+        return ret;
+    }
+    ~FPVideoBG() { if (m_plm) plm_destroy(m_plm); }
+    void showFrame(plm_frame_t* f) {
+        if (!f) return;
+        plm_frame_to_rgba(f, m_rgba.data(), m_w * 4);
+        ccGLBindTexture2D(this->getTexture()->getName());
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, m_w, m_h, GL_RGBA, GL_UNSIGNED_BYTE, m_rgba.data());
+    }
+    void update(float dt) override {
+        if (!m_plm || m_dur <= 0) return;
+        double t;
+        auto fm = FMODAudioEngine::get();
+        if (fm && !m_music.empty() && fm->isMusicPlaying(m_music, 0)) t = fm->getMusicTimeMS(0) / 1000.0;
+        else t = m_own + dt;
+        m_own = t;
+        t = std::fmod(t, m_dur);
+        double cur = plm_get_time(m_plm);
+        plm_frame_t* last = nullptr;
+        if (t < cur - 0.05 || t > cur + 1.0) {           // song jumped (loop / came back to the menu): jump with it
+            last = plm_seek_frame(m_plm, t, 0);
+            cur = plm_get_time(m_plm);
+        }
+        int guard = 0;
+        while (cur < t && guard++ < 8) {                    // catch up to the song
+            auto f = plm_decode_video(m_plm);
+            if (!f) { plm_rewind(m_plm); break; }
+            last = f; cur = f->time;
+        }
+        if (last) showFrame(last);
     }
 };
 
@@ -906,7 +979,21 @@ class $modify(FPMenuLayer, MenuLayer) {
         cleanButton("GJ_moreGamesBtn_001.png", "fp_moregames_clean.png");
         cleanButton("GJ_dailyRewardBtn_001.png", "fp_daily_clean.png");
 
-        // background
+        // background: a video (in time with the menu music) ...
+        if (auto vid = fpStr(j, "menu-video"); !vid.empty() && m_menuGameLayer) {
+            if (auto v = FPVideoBG::create(vid, fpMenuMusic(j))) {
+                auto mgl = m_menuGameLayer;
+                int z = 0;
+                for (auto child : CCArrayExt<CCNode*>(mgl->getChildren())) z = std::min(z, child->getZOrder());
+                mgl->addChild(v, z - 1);
+                if (mgl->m_backgroundSprite) mgl->m_backgroundSprite->setVisible(false);
+                if (fpBool(j, "menu-hide-ground") && mgl->m_groundLayer) mgl->m_groundLayer->setVisible(false);
+                Ref<MenuLayer> self = this;
+                Loader::get()->queueInMainThread([self]() { if (self->m_menuGameLayer) self->m_menuGameLayer->setVisible(true); });
+                return true;
+            }
+        }
+        // ... or a shader
         auto shader = fpStr(j, "menu-shader");
         static bool s_handedOff = false;
         bool handoff = false;   // the menu always shows its own (night) scene
