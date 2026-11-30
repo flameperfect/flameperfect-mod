@@ -1,3 +1,6 @@
+# v1.5.9
+- Button click sound now follows the pack you switch to in game (it used to keep the first pack's click until restart).
+
 # v1.4.1
 - Packs can make the pause-menu panel solid (pause-opacity).
 

@@ -410,11 +410,13 @@ class $modify(FPButton, CCMenuItemSpriteExtra) {
     void activate() {
         CCMenuItemSpriteExtra::activate();
         if (!Mod::get()->getSettingValue<bool>("pack-click-sound") || !m_activateSound.empty()) return;
-        static std::string s_click; static bool s_looked = false;
-        if (!s_looked) {
-            if (auto pj = fpPack()) { s_looked = true; auto f = fpStr(*pj, "click-sound"); if (!f.empty()) s_click = fpFullPath(f); }
-        }
-        if (!s_click.empty()) if (auto fm = FMODAudioEngine::get()) fm->playEffect(s_click, 1.f, 1.f, 0.6f * fpPackVolume());
+        // looked up on every click so switching packs in game takes effect straight away
+        auto pj = fpPack();
+        if (!pj) return;
+        auto f = fpStr(*pj, "click-sound");
+        if (f.empty()) return;
+        auto click = fpFullPath(f);
+        if (!click.empty()) if (auto fm = FMODAudioEngine::get()) fm->playEffect(click, 1.f, 1.f, 0.6f * fpPackVolume());
     }
 };
 // ---------------------------------------------------------------------------
