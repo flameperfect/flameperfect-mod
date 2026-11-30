@@ -1,3 +1,6 @@
+# v1.5.10
+- Level complete screen: other mods' bits (like Mega Hack's cheat indicator next to its version) are no longer hidden behind the end-screen picture or by the hide-message option.
+
 # v1.5.9
 - Button click sound now follows the pack you switch to in game (it used to keep the first pack's click until restart).
 

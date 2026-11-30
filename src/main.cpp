@@ -1869,6 +1869,11 @@ static void fpBubbleStream(CCNode* root, std::string const& file, float minScale
     )));
 }
 
+// a node another mod added (its ID has a mod prefix like "absolllute.megahack/...")
+static bool fpModNode(CCNode* n) {
+    auto id = n->getID();
+    return id.find('/') != std::string::npos || id.find('.') != std::string::npos;
+}
 // a picture filling the end-screen panel, clipped to it, behind the text and buttons
 static void fpHideEndMessage(EndLevelLayer* self) {
     auto pj = fpPack();
@@ -1881,9 +1886,14 @@ static void fpHideEndMessage(EndLevelLayer* self) {
         for (auto c : CCArrayExt<CCNode*>(n->getChildren())) {
             if (auto l = typeinfo_cast<CCLabelBMFont*>(c)) {
                 std::string t = l->getString() ? l->getString() : "";
-                if (!t.empty() && t.find(':') == std::string::npos && (t.back() == '!' || t.back() == '.' || t.back() == '?')) l->setVisible(false);
+                int letters = 0;
+                for (unsigned char ch : t) if (std::isalpha(ch)) letters++;
+                // only real words ("Awesome!", "Not bad!") - never other mods' dots or tiny markers
+                // (Mega Hack's cheat indicator sits next to its version label)
+                if (letters >= 3 && !fpModNode(c) && t.find(':') == std::string::npos &&
+                    (t.back() == '!' || t.back() == '.' || t.back() == '?')) l->setVisible(false);
             } else if (typeinfo_cast<TextArea*>(c)) {
-                c->setVisible(false);
+                if (!fpModNode(c)) c->setVisible(false);
             } else if (d < 3) walk(c, d + 1);
         }
     };
@@ -1913,8 +1923,16 @@ static void fpEndImage(EndLevelLayer* self) {
     pic->setOpacity(0);
     pic->runAction(CCFadeTo::create(0.5f, (GLubyte)op));
     clip->addChild(pic);
-    for (auto c : CCArrayExt<CCNode*>(panel->getChildren())) if (c->getZOrder() < 1) panel->reorderChild(c, 1);   // borders stay on top
+    // everything else in the panel (borders, text, other mods' bits like Mega Hack's cheat dot) stays on top
+    Ref<CCNode> pr = panel; Ref<CCNode> cr = clip;
+    auto lift = [pr, cr]() {
+        for (auto c : CCArrayExt<CCNode*>(pr->getChildren())) if (c != cr && c->getZOrder() < 1) pr->reorderChild(c, 1);
+    };
+    lift();
     panel->addChild(clip, 0);                           // above the panel colour, under its borders
+    // mods that add to the panel a moment later get lifted too
+    clip->runAction(CCSequence::create(CCDelayTime::create(0.05f), CallFuncExt::create(lift),
+                                       CCDelayTime::create(0.5f), CallFuncExt::create(lift), nullptr));
 }
 
 class $modify(FPEndLevelLayer, EndLevelLayer) {
